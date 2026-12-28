@@ -6,6 +6,9 @@ var score := 0
 var money := 0
 var shipped := 0
 var stuck := 0
+## Taken off the score for Mayhem that never shipped.
+var penalty := 0
+var schemes_shipped := 0
 var destroyed := 0
 var rule_fires := 0
 var epic := ""

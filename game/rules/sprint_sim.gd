@@ -37,6 +37,7 @@ class Ticket:
 	var rushed := false
 	## Set by a Corner Cutter: every later column takes one hour.
 	var corners_cut := false
+	var has_shipped := false
 	## Each step that built the score, for "why is this number so big".
 	var steps: Array[String] = []
 
@@ -66,6 +67,8 @@ var _epic_leverage := 1
 var _fires: Array[int] = []
 var _paid := {}
 var _dept_shipped := {}
+## Research cards that already had their growth this sprint.
+var _studied := {}
 
 
 static func hours_for(reviewer: String) -> int:
@@ -144,8 +147,24 @@ func _run(setup: Setup) -> SprintResult:
 			break
 
 	_result.stuck = _count_on_board()
+	_charge_unshipped_mayhem()
 	_event("end", {"score": _result.score})
 	return _result
+
+
+func _charge_unshipped_mayhem() -> void:
+	var left: Array[Ticket] = []
+	for col in _desks.size():
+		for desk: Desk in _desks[col]:
+			if desk.ticket:
+				left.append(desk.ticket)
+		left.append_array(_queues[col])
+	for t in left:
+		if t.dept == "mayhem" and t.card and not t.has_shipped:
+			var cost := mini(t.out, _result.score)
+			_result.score -= cost
+			_result.penalty += cost
+			_event("penalty", {"id": t.id, "cost": cost, "total": _result.score})
 
 
 func _make_desks() -> void:
@@ -264,9 +283,19 @@ func _ship(t: Ticket) -> Ticket:
 		score = 0
 	_result.score += score
 	_result.shipped += 1
+	t.has_shipped = true
 	_event("ship", {"id": t.id, "title": t.title, "dept": t.dept, "size": t.size,
 		"out": t.out, "lev": t.lev, "score": score, "total": _result.score,
 		"rejected": rejected, "steps": t.steps.duplicate() if _setup.record else []})
+	if t.dept == "heists" and n == 1:
+		_result.money += Content.HEIST_PAY
+		_event("pay", {"total": _result.money})
+	elif t.dept == "schemes":
+		_result.schemes_shipped += 1
+	elif t.dept == "research" and t.card and not _studied.has(t.card.id):
+		_studied[t.card.id] = true
+		_result.card_bonus[t.card.id] = \
+			_result.card_bonus.get(t.card.id, 0) + Content.RESEARCH_GROWTH
 	return _fire("ships", t)
 
 
@@ -437,7 +466,7 @@ func _from_card(card: Card) -> Ticket:
 	t.dept = card.dept
 	t.size = card.size
 	t.out = card.output()
-	t.lev = _epic_leverage
+	t.lev = _epic_leverage + (Content.MAYHEM_LEVERAGE if card.dept == "mayhem" else 0)
 	_note(t, Content.EPICS[_result.epic].name)
 	return t
 

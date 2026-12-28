@@ -5,6 +5,16 @@ const DEPTS: Array[String] = ["schemes", "heists", "research", "mayhem"]
 const DEPT_NAMES := {
 	"schemes": "Schemes", "heists": "Heists", "research": "Research", "mayhem": "Mayhem",
 }
+const DEPT_TRAITS := {
+	"schemes": "If any Scheme ships, you draw up to 9 next sprint instead of 8.",
+	"heists": "The first Heist shipped each sprint pays $1.",
+	"research": "Gains +5 Output for the run the first time it ships each sprint.",
+	"mayhem": "Starts with +1 Leverage. If it never ships, its Output is taken off the sprint.",
+}
+const SCHEME_HAND_SIZE := 9
+const HEIST_PAY := 1
+const RESEARCH_GROWTH := 5
+const MAYHEM_LEVERAGE := 1
 const SIZES: Array[int] = [1, 2, 3, 5, 8]
 const COLUMNS: Array[String] = ["Plotting", "Execution", "Cover-up"]
 
@@ -20,13 +30,14 @@ const RULE_SLOTS := 2
 const BENCH_SIZE := 3
 const DESKS_PER_COLUMN_MAX := 2
 
-const TARGETS: Array[int] = [1000, 1800, 3000, 4500]
+const TARGETS: Array[int] = [1000, 1800, 3300, 4800]
 
 const START_BUDGET := 4
 const QUARTER_PAY: Array[int] = [4, 5, 6, 0]
 const INTEREST_STEP := 5
 const INTEREST_MAX := 5
 const DESK_PRICE := 6
+## Each restock in the same visit costs $1 more than the last.
 const REROLL_PRICE := 2
 const MONEY_CAP_PER_SPRINT := 3
 const STAFF_OFFERS := 3
@@ -42,13 +53,13 @@ const EPICS := {
 	"full": {"name": "Full workstream", "leverage": 5, "text": "5 from one department"},
 }
 
-const INTERN_GROWTH := 5
+const INTERN_GROWTH := 2
 const SCIENTIST_GROWTH := 10
 const DEMOLITION_EVERY := 5
 
 const MINIONS := {
 	"intern": {"name": "Intern", "price": 3,
-		"text": "Works at half speed. Adds +5 Output to each ticket it finishes, and that bonus grows by 5 every time."},
+		"text": "Works at half speed. Adds +2 Output to the first ticket it finishes, +4 to the second, and so on for the whole run."},
 	"corner_cutter": {"name": "Corner Cutter", "price": 4,
 		"text": "Tickets of 3 points or less take one hour here and in every later column."},
 	"vault_cracker": {"name": "Vault Cracker", "price": 5,
@@ -73,6 +84,9 @@ const MINIONS := {
 		"text": "Does whatever the minion in the column to the left does."},
 }
 
+## Pointless alone, so never offered as the first hire.
+const NEVER_FIRST: Array[String] = ["yes_man"]
+
 const PARTS := {
 	"ships": {"kind": "when", "price": 3, "name": "a ticket ships"},
 	"idle": {"kind": "when", "price": 4, "name": "a column runs out of work"},
@@ -92,10 +106,13 @@ const START_PARTS: Array[String] = ["ships", "pull"]
 ## How each size splits. Size 1 can't.
 const SPLITS := {8: [5, 3], 5: [3, 2], 3: [2, 1], 2: [1, 1]}
 
+## target_percent evens the reviewers out: careful bots should win about as often against each.
 const REVIEWERS := {
-	"chen": {"name": "Director Chen, CFO", "text": "The work week is 30 hours."},
-	"thornton": {"name": "Margaret Thornton, Compliance",
-		"text": "Only the first two tickets shipped from each department score."},
+	"chen": {"name": "Director Chen, CFO", "short": "Chen", "text": "The work week is 30 hours.",
+		"target_percent": 170},
+	"thornton": {"name": "Margaret Thornton, Compliance", "short": "Thornton",
+		"text": "Only the first two tickets shipped from each department score.",
+		"target_percent": 75},
 }
 const CHEN_HOURS := 30
 const THORNTON_LIMIT := 2

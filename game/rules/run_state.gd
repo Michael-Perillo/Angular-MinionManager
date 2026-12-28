@@ -36,6 +36,9 @@ var hire_offers: Array[String] = []
 ## {"kind": "minion"|"part"|"desk", "id" or "col", "price", "sold"}
 var offers: Array[Dictionary] = []
 
+## Times the shop was restocked this visit.
+var restocks := 0
+
 var last_sprint: SprintResult
 ## What the last cleared quarter paid: {"quarter", "sprints", "interest"}
 var last_payout := {}
@@ -52,7 +55,9 @@ func _init(p_seed: String) -> void:
 	_deck_rng.seed = hash(p_seed + "/deck")
 	_shop_rng.seed = hash(p_seed + "/shop")
 	reviewer = _sample(Content.REVIEWERS.keys(), 1, _shop_rng)[0]
-	hire_offers.assign(_sample(Content.MINIONS.keys(), 3, _shop_rng))
+	var candidates := Content.MINIONS.keys().filter(
+		func(t: String) -> bool: return not t in Content.NEVER_FIRST)
+	hire_offers.assign(_sample(candidates, 3, _shop_rng))
 	backlog = Card.starting_backlog()
 	parts = Content.START_PARTS.duplicate()
 	for i in Content.RULE_SLOTS:
@@ -97,7 +102,14 @@ static func from_log(text: String) -> RunState:
 
 
 func target() -> int:
-	return Content.TARGETS[quarter]
+	return target_for(quarter)
+
+
+func target_for(q: int) -> int:
+	if q == Content.TARGETS.size() - 1:
+		@warning_ignore("integer_division")
+		return Content.TARGETS[q] * int(Content.REVIEWERS[reviewer].target_percent) / 100
+	return Content.TARGETS[q]
 
 
 ## The reviewer whose rule applies right now, or "".
@@ -132,6 +144,10 @@ func all_minions() -> Array[Minion]:
 				list.append(m)
 	list.append_array(bench)
 	return list
+
+
+func reroll_price() -> int:
+	return Content.REROLL_PRICE + restocks
 
 
 func can_hire() -> bool:
@@ -172,9 +188,10 @@ func _apply(action: Dictionary) -> String:
 		"reroll":
 			if phase != Phase.SHOP:
 				return "Procurement is closed"
-			if budget < Content.REROLL_PRICE:
+			if budget < reroll_price():
 				return "Not enough budget"
-			budget -= Content.REROLL_PRICE
+			budget -= reroll_price()
+			restocks += 1
 			_stock_shop()
 			return ""
 		"leave_shop":
@@ -199,8 +216,8 @@ func _start_quarter() -> void:
 	_fill_hand()
 
 
-func _fill_hand() -> void:
-	while hand.size() < Content.HAND_SIZE and not draw_pile.is_empty():
+func _fill_hand(up_to := Content.HAND_SIZE) -> void:
+	while hand.size() < up_to and not draw_pile.is_empty():
 		hand.append(draw_pile.pop_back())
 
 
@@ -222,7 +239,7 @@ func _start_sprint(action: Dictionary) -> String:
 			m.handled = last_sprint.minion_state[m.id].handled
 	for card in cards:
 		hand.erase(card)
-	_fill_hand()
+	_fill_hand(Content.SCHEME_HAND_SIZE if last_sprint.schemes_shipped > 0 else Content.HAND_SIZE)
 
 	if villainy >= target():
 		_clear_quarter()
@@ -241,6 +258,7 @@ func _clear_quarter() -> void:
 		"interest": interest}
 	budget += Content.QUARTER_PAY[quarter] + sprints_left + interest
 	phase = Phase.SHOP
+	restocks = 0
 	_stock_shop()
 
 
@@ -253,9 +271,10 @@ func _descope(action: Dictionary) -> String:
 	if draw_pile.is_empty():
 		return "The backlog is empty"
 	descopes_left -= 1
+	var size := hand.size()
 	for card in cards:
 		hand.erase(card)
-	_fill_hand()
+	_fill_hand(size)
 	return ""
 
 

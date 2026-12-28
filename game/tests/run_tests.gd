@@ -102,10 +102,60 @@ func test_extra_desk_ships_more() -> void:
 	_check(SprintSim.run(two).shipped > SprintSim.run(one).shipped, "no more tickets shipped")
 
 
+# --- Department traits ---
+
+func test_first_heist_pays() -> void:
+	_equal(SprintSim.run(_setup([["heists", 1], ["heists", 1]])).money, Content.HEIST_PAY)
+
+
+func test_a_shipped_scheme_draws_a_ninth_card() -> void:
+	var tested := 0
+	for i in 20:
+		var run := RunState.new("scheme%d" % i)
+		run.apply({"do": "hire", "offer": 0})
+		var card := run.hand[0]
+		run.apply({"do": "start", "cards": [card.id]})
+		# The starting rule pulls more tickets, so look at what really shipped.
+		_equal(run.hand.size(), 9 if run.last_sprint.schemes_shipped > 0 else 8)
+		tested += int(run.last_sprint.schemes_shipped > 0)
+		var before := run.hand.size()
+		run.apply({"do": "descope", "cards": [run.hand[0].id]})
+		_equal(run.hand.size(), before, "after a descope")
+	_check(tested > 0 and tested < 20, "only one case came up")
+
+
+func test_research_grows_once_a_sprint_and_only_the_card() -> void:
+	var r := SprintSim.run(_setup([["research", 1]], ["", "", ""],
+		[_rule("ships", "", "reopen"), _rule("start", "", "clone")]))
+	_check(r.shipped > 3, "loop didn't run")
+	_equal(r.card_bonus, {100: Content.RESEARCH_GROWTH})
+
+
+func test_unshipped_mayhem_costs_its_output() -> void:
+	var spec := [["heists", 8], ["heists", 8], ["schemes", 8], ["mayhem", 8]]
+	var r := SprintSim.run(_setup(spec))
+	_equal(r.stuck, 1, "stuck")
+	_equal(r.score, 3 * 80 * 3 - 80, "score")
+
+
+func test_shipped_mayhem_is_safe_when_reopened() -> void:
+	var r := SprintSim.run(_setup([["mayhem", 8]], ["", "", ""], [_rule("ships", "", "reopen")]))
+	_equal([r.shipped, r.stuck, r.penalty], [1, 1, 0])
+
+
+func test_restocking_gets_dearer() -> void:
+	var run := RunState.new("RESTOCK")
+	run.phase = RunState.Phase.SHOP
+	run.budget = 10
+	run.apply({"do": "reroll"})
+	run.apply({"do": "reroll"})
+	_equal(run.budget, 5)
+
+
 # --- Minions ---
 
 func test_intern_grows() -> void:
-	var r := SprintSim.run(_setup([["heists", 1], ["mayhem", 1]], ["intern", "", ""]))
+	var r := SprintSim.run(_setup([["heists", 1], ["schemes", 1]], ["intern", "", ""]))
 	var g := Content.INTERN_GROWTH
 	_equal(r.score, 20 + g + 2 * g, "score")
 	_equal(r.minion_state[1].growth, 2 * g, "growth")
@@ -118,7 +168,7 @@ func test_corner_cutter_takes_an_hour() -> void:
 
 func test_vault_cracker_doubles_only_heists() -> void:
 	_equal(SprintSim.run(_setup([["heists", 2]], ["", "vault_cracker", ""])).score, 40)
-	_equal(SprintSim.run(_setup([["mayhem", 2]], ["", "vault_cracker", ""])).score, 20)
+	_equal(SprintSim.run(_setup([["mayhem", 2]], ["", "vault_cracker", ""])).score, 40)
 
 
 func test_demolitions_blows_up_the_fifth() -> void:
@@ -128,12 +178,12 @@ func test_demolitions_blows_up_the_fifth() -> void:
 	var r := SprintSim.run(_setup(spec, ["demolitions", "", ""]))
 	_equal(r.destroyed, 1, "destroyed")
 	_equal(r.shipped, 4, "shipped")
-	_equal(r.score, 4 * 10 * (5 + 2), "score")
+	_equal(r.score, 4 * 10 * (5 + 1 + 2), "score")
 
 
 func test_scientist_growth_is_permanent() -> void:
 	var r := SprintSim.run(_setup([["research", 2]], ["scientist", "", ""]))
-	_equal(r.card_bonus, {100: Content.SCIENTIST_GROWTH})
+	_equal(r.card_bonus, {100: Content.SCIENTIST_GROWTH + Content.RESEARCH_GROWTH})
 	_equal(r.score, 20 + Content.SCIENTIST_GROWTH)
 
 
@@ -157,7 +207,7 @@ func test_bagman_pay_is_capped() -> void:
 	var spec := []
 	for i in 5:
 		spec.append(["heists", 1])
-	_equal(SprintSim.run(_setup(spec, ["bagman", "", ""])).money, Content.MONEY_CAP_PER_SPRINT)
+	_equal(SprintSim.run(_setup(spec, ["bagman", "", ""])).money, Content.MONEY_CAP_PER_SPRINT + 1)
 
 
 # --- Rules ---
@@ -165,7 +215,7 @@ func test_bagman_pay_is_capped() -> void:
 func test_reopen_loop_gains_leverage() -> void:
 	var r := SprintSim.run(_setup([["mayhem", 1]], ["", "", ""], [_rule("ships", "is_mayhem", "reopen")]))
 	var levs := _ships(r).map(func(e: Dictionary) -> int: return e.lev)
-	_equal(levs.slice(0, 4), [1, 2, 3, 4])
+	_equal(levs.slice(0, 4), [2, 3, 4, 5])
 	_equal(r.shipped, 13, "one lap every three hours")
 
 
@@ -199,7 +249,7 @@ func test_clone_doubles_a_ticket() -> void:
 
 
 func test_pay_is_capped() -> void:
-	var r := SprintSim.run(_setup([["heists", 1], ["heists", 1]], ["", "", ""], [_rule("finishes", "", "pay")]))
+	var r := SprintSim.run(_setup([["schemes", 1], ["schemes", 1]], ["", "", ""], [_rule("finishes", "", "pay")]))
 	_equal(r.money, Content.MONEY_CAP_PER_SPRINT)
 
 
@@ -231,6 +281,8 @@ func test_every_rule_pair_stays_within_limits() -> void:
 			for e in r.events:
 				if e.type == "ship":
 					total += e.score
+				elif e.type == "penalty":
+					total -= e.cost
 				elif e.type == "spawn":
 					spawned += 1
 				elif e.type == "gone":
@@ -252,15 +304,17 @@ func test_chen_shortens_the_week() -> void:
 
 
 func test_thornton_rejects_the_third() -> void:
-	var setup := _setup([["heists", 1], ["heists", 1], ["heists", 1], ["mayhem", 1]])
+	var setup := _setup([["heists", 1], ["heists", 1], ["heists", 1], ["heists", 1], ["mayhem", 1]])
 	setup.reviewer = "thornton"
-	_equal(SprintSim.run(setup).score, 3 * 10 * 3)
+	_equal(SprintSim.run(setup).score, 2 * 10 * 3 + 10 * 4)
 
 
 # --- Content must do something ---
 
 ## Best placement of the piece, over many sprints, compared with not having it.
+## Runs with the starting rule: speed is meant to do little until something feeds the line.
 func test_every_minion_changes_a_sprint() -> void:
+	var starter: Array[Dictionary] = [_rule("ships", "", "pull")]
 	for type: String in Content.MINIONS:
 		var changed := 0
 		for i in 60:
@@ -274,8 +328,12 @@ func test_every_minion_changes_a_sprint() -> void:
 			else:
 				var best := {"closer": 2, "overachiever": 0, "corner_cutter": 0, "motivator": 1}
 				staff[best.get(type, i % 3)] = type
-			var a := _sample_sprint(i, staff, [])
-			var b := _sample_sprint(i, base, [])
+			# The Con Artist feeds the line itself, so the starting rule would hide it.
+			var rules := starter.duplicate()
+			if type == "con_artist":
+				rules.clear()
+			var a := _sample_sprint(i, staff, rules)
+			var b := _sample_sprint(i, base, rules)
 			if a.score != b.score or a.money != b.money:
 				changed += 1
 		_check(changed >= 15, "%s changed only %d of 60 sprints" % [type, changed])
