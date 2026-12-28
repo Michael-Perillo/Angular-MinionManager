@@ -1293,10 +1293,16 @@ describe('GameStateService', () => {
     });
 
     it('should apply gold drain per task', () => {
+      // A random board mission can be a special op, which pays extra and breaks the sum below
+      const reward = 8;
+      const mission = {
+        id: 'test-drain', template: { name: 'Test', description: '', category: 'schemes' as TaskCategory, tier: 'petty' as const },
+        status: 'queued' as const, tier: 'petty' as const, goldReward: reward, clicksRequired: 10, clicksRemaining: 10,
+        assignedMinionId: null, queuedAt: Date.now(), isSpecialOp: false, assignedQueue: null,
+      };
+      service.loadSnapshot(makeSaveData({ missionBoard: [mission] }));
       (service as any)._goldDrainPerTask.set(5);
 
-      const mission = service.missionBoard()[0];
-      const reward = mission.goldReward;
       service.acceptMission(mission.id);
       completeTaskByClicking(service, mission.id);
 
