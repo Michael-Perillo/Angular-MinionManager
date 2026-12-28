@@ -4,9 +4,11 @@
     python3 game/tools/package_page.py
 
 Pages there may hold at most 32 MiB per file and Godot's engine file is larger, so it is
-split in two and joined again while it downloads. The plain export in build/web works on
+split in two and joined again while it downloads. They also only serve known file types to
+visitors, which leaves out Godot's .pck, so the game data travels as base64 text. The plain export in build/web works on
 any ordinary web host.
 """
+import base64
 import pathlib
 import shutil
 import subprocess
@@ -23,7 +25,13 @@ the board run. Plain boxes, four quarters, about ten minutes a run.">
 {
 	const parts = PARTS;
 	const plain = window.fetch.bind(window);
-	window.fetch = (what, options) => {
+	window.fetch = async (what, options) => {
+		if (String(what.url || what).endsWith('index.pck')) {
+			const reply = await plain('index.pck.txt');
+			if (!reply.ok) return reply;
+			const text = atob(await reply.text());
+			return new Response(Uint8Array.from(text, (c) => c.charCodeAt(0)));
+		}
 		if (!String(what.url || what).endsWith('index.wasm')) return plain(what, options);
 		const body = new ReadableStream({
 			async start(out) {
@@ -38,7 +46,7 @@ the board run. Plain boxes, four quarters, about ten minutes a run.">
 				} catch (e) { out.error(e); }
 			}
 		});
-		return Promise.resolve(new Response(body, { headers: { 'content-type': 'application/wasm' } }));
+		return new Response(body, { headers: { 'content-type': 'application/wasm' } });
 	};
 }
 </script>
@@ -55,8 +63,10 @@ def main() -> None:
         if file.suffix == ".wasm":
             data = file.read_bytes()
             for i in range(0, len(data), PART):
-                names.append(f"engine{len(names)}.bin")
+                names.append(f"engine{len(names)}.wasm")
                 (PAGE / names[-1]).write_bytes(data[i:i + PART])
+        elif file.suffix == ".pck":
+            (PAGE / "index.pck.txt").write_text(base64.b64encode(file.read_bytes()).decode())
         elif file.name != "index.html" and file.suffix != ".import":
             shutil.copy(file, PAGE)
     html = (WEB / "index.html").read_text()
