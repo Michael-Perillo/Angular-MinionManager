@@ -31,7 +31,8 @@ jobs:
           path: coverage/angular-minionmanager/
 
   e2e-tests:
-    runs-on: ubuntu-latest
+    # The pinned Playwright cannot install its browser on ubuntu-latest (now 26.04).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -72,7 +73,8 @@ jobs:
           path: test-results/
 
   storybook-tests:
-    runs-on: ubuntu-latest
+    # The pinned Playwright cannot install its browser on ubuntu-latest (now 26.04).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

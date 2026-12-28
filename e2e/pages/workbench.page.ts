@@ -29,7 +29,14 @@ export class WorkbenchPage {
     for (let i = 0; i < 60; i++) {
       const count = await this.clickButton.count();
       if (count === 0) break;
-      await this.clickButton.first().click();
+      try {
+        await this.clickButton.first().click({ timeout: 2_000 });
+      } catch (error) {
+        // The last click can finish the task just after count() saw its button.
+        // Any button still here is a real failure.
+        if ((await this.clickButton.count()) > 0) throw error;
+        break;
+      }
       await this.page.waitForTimeout(20);
     }
 
